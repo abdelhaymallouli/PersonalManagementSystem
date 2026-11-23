@@ -17,6 +17,29 @@ public class TaskManager
         return _tasks.AsReadOnly();
     }
 
+    public IReadOnlyList<TaskItem> GetPendingTasks()
+    {
+        return _tasks
+            .Where(t => !t.IsCompleted)
+            .OrderByDescending(t => t.Priority)
+            .ToList()
+            .AsReadOnly();
+    }
+
+    public IReadOnlyList<TaskItem> SearchTasks(string keyword)
+    {
+        if (string.IsNullOrWhiteSpace(keyword))
+        {
+            return Array.Empty<TaskItem>();
+        }
+
+        return _tasks
+            .Where(t => t.Title.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
+                        t.Description.Contains(keyword, StringComparison.OrdinalIgnoreCase))
+            .ToList()
+            .AsReadOnly();
+    }
+
     public TaskItem AddTask(string title, string? description, TaskPriority priority, DateTime? dueDate)
     {
         if (string.IsNullOrWhiteSpace(title))
@@ -98,4 +121,26 @@ public class TaskManager
             _nextId = _tasks.Max(t => t.Id) + 1;
         }
     }
+
+    public bool UpdateTask(int id, string? newTitle, string? newDescription, TaskPriority? newPriority, DateTime? newDueDate)
+    {
+        var task = GetTaskById(id);
+        if (task == null)
+        {
+            return false;
+        }
+        if (string.IsNullOrWhiteSpace(newTitle))
+        {
+            throw new ArgumentException("Title cannot be empty or whitespace.", nameof(newTitle));
+        }
+
+        task.Title = newTitle.Trim();
+        task.Description = newDescription?.Trim() ?? string.Empty;
+        task.Priority = newPriority ?? task.Priority;
+        task.DueDate = newDueDate ?? task.DueDate;
+        Save();
+        return true;
+
+    }
+
 }
