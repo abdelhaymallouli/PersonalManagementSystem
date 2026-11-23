@@ -1,23 +1,44 @@
 ﻿using PersonalManagementSystem.ConsoleApp;
 
-TaskManager taskManager = new TaskManager();
+ITaskRepository repository = new JsonTaskRepository();
+TaskManager taskManager = new TaskManager(repository);
 bool isRunning = true;
 
 while (isRunning)
 {
     Console.Clear();
-    Console.WriteLine("========================================");
-    Console.WriteLine("       PERSONAL MANAGEMENT SYSTEM       ");
-    Console.WriteLine("========================================");
+    var stats = taskManager.GetStatistics();
+
+    Console.WriteLine("================================================");
+    Console.WriteLine("           PERSONAL MANAGEMENT SYSTEM           ");
+    Console.WriteLine("================================================");
+
+    // Live Mini-Stats Bar on Main Menu
+    Console.Write($" Total: {stats.Total} | Done: {stats.Completed} | Pending: {stats.Pending} | ");
+    if (stats.Overdue > 0)
+    {
+        Console.ForegroundColor = ConsoleColor.Red;
+        Console.Write($"Overdue: {stats.Overdue}");
+        Console.ResetColor();
+    }
+    else
+    {
+        Console.Write("Overdue: 0");
+    }
+    Console.WriteLine($" ({stats.CompletionRate}%)");
+    Console.WriteLine("------------------------------------------------");
+
     Console.WriteLine("1. Add Task");
     Console.WriteLine("2. View All Tasks");
     Console.WriteLine("3. View Pending Tasks (To-Do)");
     Console.WriteLine("4. Search Tasks");
     Console.WriteLine("5. View Tasks by Category");
-    Console.WriteLine("6. Edit Task");
-    Console.WriteLine("7. Mark Task as Completed");
-    Console.WriteLine("8. Delete Task");
-    Console.WriteLine("9. Exit");
+    Console.WriteLine("6. View Overdue Tasks");             
+    Console.WriteLine("7. View Productivity Dashboard");     
+    Console.WriteLine("8. Edit Task");
+    Console.WriteLine("9. Mark Task as Completed");
+    Console.WriteLine("10. Delete Task");
+    Console.WriteLine("11. Exit");
     Console.Write("\nSelect an option: ");
 
     string? input = Console.ReadLine();
@@ -40,15 +61,21 @@ while (isRunning)
             ViewByCategoryUI();
             break;
         case "6":
-            EditTaskUI();
+            ViewTasksUI(taskManager.GetOverdueTasks(), "OVERDUE TASKS");
             break;
         case "7":
-            MarkTaskAsCompletedUI();
+            ViewStatisticsUI();
             break;
         case "8":
-            DeleteTaskUI();
+            EditTaskUI();
             break;
         case "9":
+            MarkTaskAsCompletedUI();
+            break;
+        case "10":
+            DeleteTaskUI();
+            break;
+        case "11":
             isRunning = false;
             break;
         default:
@@ -71,17 +98,77 @@ void ViewTasksUI(IReadOnlyList<TaskItem> tasksToShow, string headerTitle)
     {
         foreach (var task in tasksToShow)
         {
+            bool isOverdue = taskManager.IsOverdue(task);
             string dueText = task.DueDate.HasValue
                 ? task.DueDate.Value.ToString("yyyy-MM-dd")
                 : "No deadline";
 
             string status = task.IsCompleted ? "[DONE]" : "[TODO]";
 
+            if (isOverdue)
+            {
+                Console.ForegroundColor = ConsoleColor.Red;
+                status = "[OVERDUE!]";
+            }
+            else if (task.IsCompleted)
+            {
+                Console.ForegroundColor = ConsoleColor.Green;
+            }
+
             Console.WriteLine($"{task.Id}. {status} [{task.Category}] {task.Title} | Priority: {task.Priority} | Due: {dueText}");
+            Console.ResetColor();
+
             if (!string.IsNullOrWhiteSpace(task.Description))
             {
                 Console.WriteLine($"   Description: {task.Description}");
             }
+        }
+    }
+
+    Console.WriteLine("\nPress any key to return to the main menu...");
+    Console.ReadKey();
+}
+
+void ViewStatisticsUI()
+{
+    Console.Clear();
+    var stats = taskManager.GetStatistics();
+
+    Console.WriteLine("========================================");
+    Console.WriteLine("         PRODUCTIVITY DASHBOARD         ");
+    Console.WriteLine("========================================");
+    Console.WriteLine($"Total Tasks:            {stats.Total}");
+    Console.WriteLine($"Completed Tasks:        {stats.Completed}");
+    Console.WriteLine($"Pending Tasks:          {stats.Pending}");
+    Console.WriteLine($"High-Priority Pending:  {stats.HighPriorityPending}");
+
+    if (stats.Overdue > 0)
+    {
+        Console.ForegroundColor = ConsoleColor.Red;
+        Console.WriteLine($"Overdue Tasks:          {stats.Overdue}  <-- Needs attention!");
+        Console.ResetColor();
+    }
+    else
+    {
+        Console.WriteLine($"Overdue Tasks:          0");
+    }
+
+    int totalBlocks = 20;
+    int filledBlocks = (int)Math.Round(stats.CompletionRate / 100 * totalBlocks);
+    string bar = new string('#', filledBlocks) + new string('-', totalBlocks - filledBlocks);
+
+    Console.WriteLine($"\nOverall Progress: [{bar}] {stats.CompletionRate}%");
+
+    // Category Breakdown
+    var categories = taskManager.GetCategories();
+    if (categories.Count > 0)
+    {
+        Console.WriteLine("\n--- Tasks by Category ---");
+        foreach (var category in categories)
+        {
+            var catTasks = taskManager.GetTasksByCategory(category);
+            int catDone = catTasks.Count(t => t.IsCompleted);
+            Console.WriteLine($"- {category}: {catDone}/{catTasks.Count} completed");
         }
     }
 
@@ -133,7 +220,6 @@ void AddTaskUI()
     Console.Write("Enter Description: ");
     string description = Console.ReadLine() ?? string.Empty;
 
-    // Ask for Category
     Console.Write("Enter Category (e.g., Work, Study, Personal) [Press Enter for General]: ");
     string? category = Console.ReadLine();
 
