@@ -26,6 +26,28 @@ public class TaskManager
             .AsReadOnly();
     }
 
+    public IReadOnlyList<string> GetCategories()
+    {
+        return _tasks
+            .Select(t => t.Category)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(c => c)
+            .ToList()
+            .AsReadOnly();
+    }
+
+    public IReadOnlyList<TaskItem> GetTasksByCategory(string category)
+    {
+        if (string.IsNullOrWhiteSpace(category))
+        {
+            return Array.Empty<TaskItem>();
+        }
+        return _tasks
+            .Where(t => t.Category.Equals(category, StringComparison.OrdinalIgnoreCase))
+            .ToList()
+            .AsReadOnly();
+    }
+
     public IReadOnlyList<TaskItem> SearchTasks(string keyword)
     {
         if (string.IsNullOrWhiteSpace(keyword))
@@ -40,7 +62,7 @@ public class TaskManager
             .AsReadOnly();
     }
 
-    public TaskItem AddTask(string title, string? description, TaskPriority priority, DateTime? dueDate)
+    public TaskItem AddTask(string title, string? description, TaskPriority priority, DateTime? dueDate, string? category)
     {
         if (string.IsNullOrWhiteSpace(title))
         {
@@ -52,6 +74,7 @@ public class TaskManager
             Id = _nextId++,
             Title = title.Trim(),
             Description = description?.Trim() ?? string.Empty,
+            Category = string.IsNullOrWhiteSpace(category) ? "General" : category.Trim(),
             Priority = priority,
             DueDate = dueDate,
             IsCompleted = false
@@ -122,7 +145,7 @@ public class TaskManager
         }
     }
 
-    public bool UpdateTask(int id, string? newTitle, string? newDescription, TaskPriority? newPriority, DateTime? newDueDate)
+    public bool UpdateTask(int id, string? newTitle, string? newDescription, TaskPriority? newPriority, DateTime? newDueDate, string? newCategory)
     {
         var task = GetTaskById(id);
         if (task == null)
@@ -136,6 +159,7 @@ public class TaskManager
 
         task.Title = newTitle.Trim();
         task.Description = newDescription?.Trim() ?? string.Empty;
+        task.Category = string.IsNullOrWhiteSpace(newCategory) ? "General" : newCategory.Trim();
         task.Priority = newPriority ?? task.Priority;
         task.DueDate = newDueDate ?? task.DueDate;
         Save();
