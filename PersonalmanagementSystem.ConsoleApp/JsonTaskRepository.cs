@@ -10,7 +10,9 @@ public class JsonTaskRepository : ITaskRepository
 
 	public JsonTaskRepository(string filePath = "tasks.json")
 	{
-		_filePath = filePath;
+		ArgumentException.ThrowIfNullOrWhiteSpace(filePath, nameof(filePath));
+
+        _filePath = filePath;
 		Load();
 	}
 
@@ -34,11 +36,14 @@ public class JsonTaskRepository : ITaskRepository
 	public void Update(TaskItem task)
 	{
 		var index = _tasks.FindIndex(t => t.Id == task.Id);
-		if (index != -1)
+
+
+		if (index == -1)
 		{
+            throw new InvalidOperationException($"Task with ID {task.Id} does not exist.");
+        }
 			_tasks[index] = task;
 			Save();
-		}
 	}
 
 	public bool Delete(int id)
@@ -61,24 +66,46 @@ public class JsonTaskRepository : ITaskRepository
 		File.WriteAllText(_filePath, json);
 	}
 
-	private void Load()
-	{
-		if (!File.Exists(_filePath))
-		{
-			return;
-		}
+    private void Load()
+    {
+        if (!File.Exists(_filePath))
+        {
+            return;
+        }
 
-		string json = File.ReadAllText(_filePath);
-		if (string.IsNullOrWhiteSpace(json))
-		{
-			return;
-		}
+        string json = File.ReadAllText(_filePath);
 
-		var loadedTasks = JsonSerializer.Deserialize<List<TaskItem>>(json);
-		if (loadedTasks != null && loadedTasks.Count > 0)
-		{
-			_tasks.AddRange(loadedTasks);
-			_nextId = _tasks.Max(t => t.Id) + 1;
-		}
-	}
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return;
+        }
+
+        var loadedTasks = JsonSerializer.Deserialize<List<TaskItem>>(json);
+
+        if (loadedTasks == null || loadedTasks.Count == 0)
+        {
+            return;
+        }
+
+        // Every task must have a positive ID.
+        if (loadedTasks.Any(t => t.Id <= 0))
+        {
+            throw new InvalidOperationException(
+                "Task IDs must be positive.");
+        }
+
+        // Every task must have a unique ID.
+        var hasDuplicateIds = loadedTasks
+            .GroupBy(t => t.Id)
+            .Any(group => group.Count() > 1);
+
+        if (hasDuplicateIds)
+        {
+            throw new InvalidOperationException(
+                "Duplicate task IDs were found in the JSON file.");
+        }
+
+        _tasks.AddRange(loadedTasks);
+        _nextId = _tasks.Max(t => t.Id) + 1;
+    }
 }

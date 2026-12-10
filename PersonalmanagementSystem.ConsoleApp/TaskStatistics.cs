@@ -1,4 +1,4 @@
-using PersonalManagementSystem.ConsoleApp;
+namespace PersonalManagementSystem.ConsoleApp;
 
 public record TaskStatistics(
 	int Total,

@@ -6,10 +6,10 @@ public class TaskManager
 
     public TaskManager(ITaskRepository repository)
     {
-        _repository = repository;
+        _repository = repository ?? throw new ArgumentNullException(nameof(repository));
     }
 
-    public IReadOnlyList<TaskItem> GetAll()
+    public IReadOnlyList<TaskItem> GetAllTasks()
     {
         return _repository.GetAll();
     }
@@ -17,8 +17,8 @@ public class TaskManager
     public IReadOnlyList<TaskItem> GetPendingTasks()
     {
         return _repository.GetAll()
-            .Where(t => !t.IsCompleted)
-            .OrderByDescending(t => t.Priority)
+            .Where(task => !task.IsCompleted)
+            .OrderByDescending(task => task.Priority)
             .ToList()
             .AsReadOnly();
     }
@@ -30,17 +30,21 @@ public class TaskManager
             return Array.Empty<TaskItem>();
         }
 
+        keyword = keyword.Trim();
+
+
         return _repository.GetAll()
-            .Where(t => t.Title.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
-                        t.Description.Contains(keyword, StringComparison.OrdinalIgnoreCase))
+            .Where(task => task.Title.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
+                        task.Description.Contains(keyword, StringComparison.OrdinalIgnoreCase))
             .ToList()
             .AsReadOnly();
     }
 
-    public IReadOnlyList<string> GetCategories()
+    public IReadOnlyList<string> GetAllCategories()
     {
+
         return _repository.GetAll()
-            .Select(t => t.Category)
+            .Select(task => task.Category)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(c => c)
             .ToList()
@@ -49,24 +53,29 @@ public class TaskManager
 
     public IReadOnlyList<TaskItem> GetTasksByCategory(string category)
     {
+        if (string.IsNullOrWhiteSpace(category))
+        {
+            return Array.Empty<TaskItem>();
+        }
+
+        category = category.Trim();
+
         return _repository.GetAll()
-            .Where(t => t.Category.Equals(category, StringComparison.OrdinalIgnoreCase))
+            .Where(task => task.Category.Equals(category, StringComparison.OrdinalIgnoreCase))
             .ToList()
             .AsReadOnly();
     }
 
     public TaskItem AddTask(string title, string? description, TaskPriority priority, DateTime? dueDate, string? category)
     {
-        if (string.IsNullOrWhiteSpace(title))
-        {
-            throw new ArgumentException("Title cannot be empty or whitespace.", nameof(title));
-        }
+        ValidateTitle(title);
+        ValidatePriority(priority);
 
         var task = new TaskItem
         {
-            Title = title.Trim(),
-            Description = description?.Trim() ?? string.Empty,
-            Category = string.IsNullOrWhiteSpace(category) ? "General" : category.Trim(),
+            Title = NormalizeTitle(title),
+            Description = NormalizeDescription(description),
+            Category = NormalizeCategory(category),
             Priority = priority,
             DueDate = dueDate,
             IsCompleted = false
@@ -102,14 +111,12 @@ public class TaskManager
             return false;
         }
 
-        if (string.IsNullOrWhiteSpace(newTitle))
-        {
-            throw new ArgumentException("Title cannot be empty or whitespace.", nameof(newTitle));
-        }
+        ValidateTitle(newTitle);
+        ValidatePriority(newPriority);
 
-        task.Title = newTitle.Trim();
-        task.Description = newDescription?.Trim() ?? string.Empty;
-        task.Category = string.IsNullOrWhiteSpace(newCategory) ? "General" : newCategory.Trim();
+        task.Title = NormalizeTitle(newTitle);
+        task.Description = NormalizeDescription(newDescription);
+        task.Category = NormalizeCategory(newCategory);
         task.Priority = newPriority;
         task.DueDate = newDueDate;
 
@@ -122,7 +129,7 @@ public class TaskManager
         return _repository.Delete(id);
     }
 
-    public bool IsOverdue(TaskItem task)
+    public static bool IsTaskOverdue(TaskItem task)
     {
         return !task.IsCompleted
             && task.DueDate.HasValue
@@ -132,22 +139,56 @@ public class TaskManager
     public IReadOnlyList<TaskItem> GetOverdueTasks()
     {
         return _repository.GetAll()
-            .Where(IsOverdue)
+            .Where(IsTaskOverdue)
             .OrderBy(t => t.DueDate)
             .ToList()
             .AsReadOnly();
     }
 
-    public TaskStatistics GetStatistics()
+    public TaskStatistics GetTaskStatistics()
     {
         var allTasks = _repository.GetAll();
 
         int total = allTasks.Count;
-        int completed = allTasks.Count(t => t.IsCompleted);
+        int completed = allTasks.Count(task => task.IsCompleted);
         int pending = total - completed;
-        int overdue = allTasks.Count(IsOverdue);
-        int highPriorityPending = allTasks.Count(t => !t.IsCompleted && t.Priority == TaskPriority.High);
+        int overdue = allTasks.Count(IsTaskOverdue);
+        int highPriorityPending = allTasks.Count(task => !task.IsCompleted && task.Priority == TaskPriority.High);
 
         return new TaskStatistics(total, completed, pending, overdue, highPriorityPending);
+    }
+
+    private static void ValidateTitle(string title)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            throw new ArgumentException("Title cannot be empty or whitespace.", nameof(title));
+        }
+    }
+
+    private static string NormalizeTitle(string title)
+
+    {
+        return title.Trim();
+    }
+    
+    private static string NormalizeDescription(string? description)
+    {
+        return description?.Trim() ?? string.Empty;
+    }
+
+    private static string NormalizeCategory(string? category)
+    {
+        return string.IsNullOrWhiteSpace(category) ? "General" : category.Trim();
+    }
+
+    private static void ValidatePriority(TaskPriority priority)
+    {
+        if (!Enum.IsDefined(priority))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(priority),
+                "Invalid task priority.");
+        }
     }
 }
